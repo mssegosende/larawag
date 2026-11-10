@@ -3,19 +3,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from psycopg_pool import ConnectionPool
 
-from app.config import settings
+from app.adapters.outbound.db import pool
 
 logger = logging.getLogger("larawag")
-
-pool = ConnectionPool(
-    settings.database_url.get_secret_value(),
-    min_size=1,
-    max_size=5,
-    open=False,
-    kwargs={"connect_timeout": 3},
-)
 
 
 @asynccontextmanager
