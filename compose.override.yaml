@@ -1,0 +1,9 @@
+# Dev-only settings, merged automatically by `docker compose up`.
+# Prod ignores this file: docker compose -f compose.yaml up -d --build
+services:
+  api:
+    environment:
+      # inotify events don't cross Windows bind mounts; poll so --reload sees edits.
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      - ./backend/app:/app/app:ro
