@@ -7,3 +7,6 @@ services:
       WATCHFILES_FORCE_POLLING: "true"
     volumes:
       - ./backend/app:/app/app:ro
+      # Tests and their config exist only in dev; neither image stage copies them.
+      - ./backend/tests:/app/tests:ro
+      - ./backend/pytest.ini:/app/pytest.ini:ro
