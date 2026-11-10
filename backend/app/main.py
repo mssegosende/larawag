@@ -1,12 +1,44 @@
+"""Composition root: wires the adapters into the use case and builds the FastAPI app."""
+
 import logging
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+from psycopg_pool import ConnectionPool
 
+from app.adapters.inbound.http import router
+from app.adapters.inbound.tracing import TraceIdMiddleware
 from app.adapters.outbound.db import pool
+from app.adapters.outbound.postgres_events import PostgresEventLog
+from app.adapters.outbound.postgres_idempotency import PostgresIdempotencyStore
+from app.adapters.outbound.postgres_tickets import PostgresTicketRepository
+from app.adapters.outbound.rule_classifier import RuleClassifier
+from app.application.intake import IntakeMessage
 
 logger = logging.getLogger("larawag")
+
+
+def _configure_event_logging() -> None:
+    """Event lines are already JSON: write them to stdout as-is, one per line."""
+    events_logger = logging.getLogger("larawag.events")
+    if events_logger.handlers:  # uvicorn --reload re-imports this module
+        return
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    events_logger.addHandler(handler)
+    events_logger.setLevel(logging.INFO)
+    events_logger.propagate = False
+
+
+def build_intake(pool: ConnectionPool) -> IntakeMessage:
+    return IntakeMessage(
+        store=PostgresIdempotencyStore(pool),
+        tickets=PostgresTicketRepository(pool),
+        classifier=RuleClassifier(),
+        events=PostgresEventLog(pool),
+    )
 
 
 @asynccontextmanager
@@ -19,7 +51,16 @@ async def lifespan(_: FastAPI):
         pool.close()
 
 
+_configure_event_logging()
+
 app = FastAPI(title="Larawag", lifespan=lifespan)
+app.add_middleware(TraceIdMiddleware)
+app.include_router(router)
+
+# Read by the get_intake / get_event_reader dependencies; nothing connects
+# until the lifespan opens the pool.
+app.state.intake = build_intake(pool)
+app.state.event_reader = PostgresEventLog(pool)
 
 
 @app.get("/health")

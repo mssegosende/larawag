@@ -8,37 +8,13 @@ from threading import Barrier
 from uuid import uuid4
 
 import pytest
-from psycopg_pool import ConnectionPool
 
 from app.adapters.outbound.postgres_idempotency import PostgresIdempotencyStore
 from app.adapters.outbound.postgres_tickets import PostgresTicketRepository
 from app.application.ports import ClaimResult
-from app.config import settings
 from app.domain.models import Category, Classification, IncomingMessage
 
 pytestmark = pytest.mark.integration
-
-
-@pytest.fixture(scope="module")
-def pool():
-    with ConnectionPool(
-        settings.database_url.get_secret_value(),
-        min_size=1,
-        max_size=20,
-        kwargs={"connect_timeout": 3},
-    ) as p:
-        p.wait(timeout=10)
-        yield p
-
-
-@pytest.fixture(autouse=True)
-def cleanup(pool):
-    """After each test, delete every row created under a "test-" key (children first, for the FK)."""
-    yield
-    with pool.connection() as conn, conn.transaction():
-        conn.execute("DELETE FROM events WHERE idempotency_key LIKE 'test-%'")
-        conn.execute("DELETE FROM tickets WHERE idempotency_key LIKE 'test-%'")
-        conn.execute("DELETE FROM idempotency_keys WHERE key LIKE 'test-%'")
 
 
 @pytest.fixture

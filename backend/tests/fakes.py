@@ -113,6 +113,7 @@ class RecordedEvent:
     step: str
     status: str
     detail: dict | None = field(default=None)
+    n8n_execution_id: str | None = None
 
 
 class ListEventLog:
@@ -126,7 +127,11 @@ class ListEventLog:
         status: str,
         detail: dict | None = None,
     ) -> None:
-        self.events.append(RecordedEvent(msg.idempotency_key, msg.trace_id, step, status, detail))
+        self.events.append(
+            RecordedEvent(
+                msg.idempotency_key, msg.trace_id, step, status, detail, msg.n8n_execution_id
+            )
+        )
 
     @property
     def steps(self) -> list[str]:

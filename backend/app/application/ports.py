@@ -65,3 +65,20 @@ class EventLog(Protocol):
     ) -> None:
         """Record that `step` reached `status` for `msg`, with optional structured detail."""
         ...
+
+
+class EventReader(Protocol):
+    """Read side of the audit trail, used by the HTTP adapter to expose events."""
+
+    def list_events(
+        self,
+        *,
+        trace_id: UUID | None = None,
+        idempotency_key: str | None = None,
+    ) -> list[dict]:
+        """Return the events for exactly one of `trace_id` or `idempotency_key`, oldest first.
+
+        Each dict has trace_id, idempotency_key, n8n_execution_id, step, status,
+        detail and created_at.
+        """
+        ...
