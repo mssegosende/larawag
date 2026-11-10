@@ -8,6 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -23,6 +24,16 @@ router = APIRouter()
 # Only these detail keys are exposed by GET /events; anything else that could
 # ever carry free text stays in the database.
 _PUBLIC_DETAIL_KEYS = ("category", "ticket_id", "error")
+
+
+# --- Errors
+
+
+async def validation_error_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """422 with field locations and messages only. FastAPI's default also echoes each
+    rejected input value (and the parser's ctx), which can be the message text."""
+    errors = [{"loc": list(err["loc"]), "msg": err["msg"]} for err in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 # --- Dependencies: main.py puts the real objects on app.state; tests override these.

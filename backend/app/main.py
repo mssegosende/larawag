@@ -5,10 +5,13 @@ import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg_pool import ConnectionPool
 
-from app.adapters.inbound.http import router
+from app.adapters.inbound.http import router, validation_error_handler
+from app.adapters.inbound.security_headers import SecurityHeadersMiddleware
+from app.adapters.inbound.signature import SignedRequestMiddleware
 from app.adapters.inbound.tracing import TraceIdMiddleware
 from app.adapters.outbound.db import pool
 from app.adapters.outbound.postgres_events import PostgresEventLog
@@ -16,6 +19,7 @@ from app.adapters.outbound.postgres_idempotency import PostgresIdempotencyStore
 from app.adapters.outbound.postgres_tickets import PostgresTicketRepository
 from app.adapters.outbound.rule_classifier import RuleClassifier
 from app.application.intake import IntakeMessage
+from app.config import settings
 
 logger = logging.getLogger("larawag")
 
@@ -54,7 +58,16 @@ async def lifespan(_: FastAPI):
 _configure_event_logging()
 
 app = FastAPI(title="Larawag", lifespan=lifespan)
+# The last one added runs first: security headers wrap everything, the trace id
+# is set before the signature check, so 401/413 responses carry both.
+app.add_middleware(
+    SignedRequestMiddleware,
+    secret=settings.hmac_secret.get_secret_value().encode(),
+    paths={"/messages", "/events"},
+)
 app.add_middleware(TraceIdMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.include_router(router)
 
 # Read by the get_intake / get_event_reader dependencies; nothing connects

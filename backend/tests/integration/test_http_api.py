@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.adapters.inbound.http import get_event_reader, get_intake
 from app.adapters.outbound.postgres_events import PostgresEventLog
 from app.main import app, build_intake
+from tests.signing import signed_get, signed_json
 
 pytestmark = pytest.mark.integration
 
@@ -32,11 +33,15 @@ def key():
 
 
 def _post(client, key):
+    raw, headers = signed_json({"user_id": "u-1", "text": TEXT}, idempotency_key=key)
     return client.post(
-        "/messages",
-        json={"user_id": "u-1", "text": TEXT},
-        headers={"Idempotency-Key": key, "X-N8N-Execution-Id": "exec-42"},
+        "/messages", content=raw, headers={**headers, "X-N8N-Execution-Id": "exec-42"}
     )
+
+
+def _get_events(client, **params):
+    url, headers = signed_get("/events", params)
+    return client.get(url, headers=headers)
 
 
 def test_same_key_twice_creates_one_ticket(client, pool, key):
@@ -59,7 +64,7 @@ def test_events_by_key_show_both_attempts_in_order(client, key):
     second_trace = second.headers["X-Trace-Id"]
     assert first_trace != second_trace
 
-    resp = client.get("/events", params={"idempotency_key": key})
+    resp = _get_events(client, idempotency_key=key)
 
     assert resp.status_code == 200
     events = resp.json()
@@ -79,7 +84,7 @@ def test_events_by_trace_id_return_only_that_request(client, key):
     _post(client, key)
     second = _post(client, key)
 
-    resp = client.get("/events", params={"trace_id": second.headers["X-Trace-Id"]})
+    resp = _get_events(client, trace_id=second.headers["X-Trace-Id"])
 
     assert resp.status_code == 200
     assert [e["step"] for e in resp.json()] == ["duplicate"]

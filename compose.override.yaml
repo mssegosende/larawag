@@ -5,6 +5,8 @@ services:
     environment:
       # inotify events don't cross Windows bind mounts; poll so --reload sees edits.
       WATCHFILES_FORCE_POLLING: "true"
+      # Not secret: lets the integration tests check which role the api connects as.
+      APP_DB_USER: ${APP_DB_USER:?APP_DB_USER is required}
     volumes:
       - ./backend/app:/app/app:ro
       # Tests and their config exist only in dev; neither image stage copies them.
