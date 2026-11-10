@@ -1,9 +1,25 @@
 """Shared fixtures for integration tests against the compose stack's Postgres."""
 
+import httpx
 import pytest
 from psycopg_pool import ConnectionPool
 
 from app.config import settings
+
+# The api serves on this address inside its own container, where these tests run.
+API_URL = "http://localhost:8000"
+
+
+@pytest.fixture(scope="session")
+def api_url() -> str:
+    return API_URL
+
+
+@pytest.fixture
+def api(api_url):
+    """A plain HTTP client against the running api: real uvicorn, middleware and pool."""
+    with httpx.Client(base_url=api_url, timeout=10) as client:
+        yield client
 
 
 @pytest.fixture(scope="session")
